@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Element Sandbox</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0f16;color:#dde;font:13px/1.35 system-ui,Segoe UI,Arial,sans-serif;user-select:none}
+#app{display:flex;gap:10px;padding:8px;flex-wrap:wrap;align-items:flex-start}
+#left{flex:1 1 520px;min-width:300px;position:relative}
+canvas{display:block;width:min(100%,calc((100vh - 50px)*1.6));aspect-ratio:240/150;image-rendering:pixelated;background:#000;border:1px solid #333;border-radius:4px;touch-action:none;cursor:crosshair}
+#status{padding:4px 2px;color:#9ab;min-height:22px;white-space:nowrap;overflow:hidden}
+#toast{position:absolute;left:10px;top:10px;background:#000c;border:1px solid #567;padding:6px 10px;border-radius:6px;pointer-events:none;opacity:0;transition:opacity .4s;max-width:80%}
+#side{flex:0 1 520px;min-width:300px}
+h1{font-size:16px;margin:0 0 6px}
+h2{font-size:11px;margin:8px 0 3px;color:#89a;text-transform:uppercase;letter-spacing:1px}
+#pt{display:grid;grid-template-columns:repeat(18,1fr);grid-template-rows:repeat(7,26px) 5px 26px 26px;gap:2px}
+button{font:inherit;color:#fff;border:1px solid #0006;border-radius:3px;cursor:pointer;padding:0}
+.el{font-size:11px;font-weight:600;text-shadow:0 1px 1px #0008}
+.el:hover,.b:hover{filter:brightness(1.3)}
+.sel{outline:2px solid #fff;outline-offset:0;z-index:2;position:relative}
+.alk{background:#c14a45}.ae{background:#c57a2d}.tm{background:#8a7a35}.pt{background:#4f8a55}.ml{background:#3d8f86}
+.nm{background:#3f78b5}.hal{background:#6c5cc4}.ng{background:#a05cae}.ln{background:#b0607f}.ac{background:#86654a}
+.row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.b{background:#2a3142;padding:4px 8px}
+.b.on{background:#3d6d4a}
+#info{background:#161a26;border:1px solid #2a3142;border-radius:4px;padding:6px 8px;min-height:74px}
+#info b{font-size:15px}
+#disc{background:#161a26;border:1px solid #2a3142;border-radius:4px;padding:4px 8px;height:110px;overflow:auto;font-size:12px;color:#bcd}
+input[type=range]{width:110px;vertical-align:middle}
+select{background:#2a3142;color:#fff;border:1px solid #0006;border-radius:3px;padding:3px}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="left">
+  <canvas id="c" width="240" height="150"></canvas>
+  <div id="toast"></div>
+  <div id="status"></div>
+ </div>
+ <div id="side">
+  <h1>⚛ Element Sandbox</h1>
+  <div id="pt"></div>
+  <h2>Compounds &amp; materials</h2>
+  <div class="row" id="mats"></div>
+  <h2>Tools</h2>
+  <div class="row" id="tools"></div>
+  <h2>Options</h2>
+  <div class="row">
+   <label>Brush <input type="range" id="bs" min="0" max="12" value="3"></label>
+   <button class="b on" id="blk" title="How solid elements are placed">Solids: Block</button>
+   <button class="b on" id="air" title="Air lets hot things burn without pure oxygen">Atmosphere: Air</button>
+   <button class="b" id="pause">Pause</button>
+   <button class="b" id="clear">Clear</button>
+   <select id="demo">
+    <option value="">Load demo…</option>
+    <option value="water">Water basin (drop alkali metals in)</option>
+    <option value="thermite">Thermite</option>
+    <option value="neon">Noble gas tubes</option>
+    <option value="nuke">Uranium core</option>
+   </select>
+  </div>
+  <h2>Selected</h2>
+  <div id="info"></div>
+  <h2 id="dh">Discoveries (0)</h2>
+  <div id="disc"></div>
+ </div>
+</div>
+<script>
+"use strict";
+/* ---------- element data: symbol,name,category,melt°C,boil°C,density ---------- */
+const RAW=`H,Hydrogen,nm,-259,-253,.07|He,Helium,ng,-272,-269,.12|Li,Lithium,alk,181,1342,.53|Be,Beryllium,ae,1287,2470,1.85|B,Boron,ml,2076,3927,2.34|C,Carbon,nm,3642,3642,2.27|N,Nitrogen,nm,-210,-196,.81|O,Oxygen,nm,-219,-183,1.14|F,Fluorine,hal,-220,-188,1.5|Ne,Neon,ng,-249,-246,1.2|Na,Sodium,alk,98,883,.97|Mg,Magnesium,ae,650,1090,1.74|Al,Aluminium,pt,660,2519,2.7|Si,Silicon,ml,1414,3265,2.33|P,Phosphorus,nm,44,280,1.82|S,Sulfur,nm,115,445,2.07|Cl,Chlorine,hal,-102,-34,1.56|Ar,Argon,ng,-189,-186,1.4|K,Potassium,alk,63,759,.86|Ca,Calcium,ae,842,1484,1.55|Sc,Scandium,tm,1541,2836,2.99|Ti,Titanium,tm,1668,3287,4.5|V,Vanadium,tm,1910,3407,6|Cr,Chromium,tm,1907,2671,7.19|Mn,Manganese,tm,1246,2061,7.3|Fe,Iron,tm,1538,2862,7.87|Co,Cobalt,tm,1495,2927,8.9|Ni,Nickel,tm,1455,2913,8.9|Cu,Copper,tm,1085,2562,8.96|Zn,Zinc,tm,420,907,7.14|Ga,Gallium,pt,30,2204,5.91|Ge,Germanium,ml,938,2833,5.32|As,Arsenic,ml,615,615,5.73|Se,Selenium,nm,221,685,4.81|Br,Bromine,hal,-7,59,3.1|Kr,Krypton,ng,-157,-153,2.4|Rb,Rubidium,alk,39,688,1.53|Sr,Strontium,ae,777,1382,2.64|Y,Yttrium,tm,1526,3345,4.47|Zr,Zirconium,tm,1855,4409,6.52|Nb,Niobium,tm,2477,4744,8.57|Mo,Molybdenum,tm,2623,4639,10.2|Tc,Technetium,tm,2157,4265,11|Ru,Ruthenium,tm,2334,4150,12.4|Rh,Rhodium,tm,1964,3695,12.4|Pd,Palladium,tm,1555,2963,12|Ag,Silver,tm,962,2162,10.5|Cd,Cadmium,tm,321,767,8.65|In,Indium,pt,157,2072,7.31|Sn,Tin,pt,232,2602,7.3|Sb,Antimony,ml,631,1587,6.7|Te,Tellurium,ml,450,988,6.24|I,Iodine,hal,114,184,4.93|Xe,Xenon,ng,-112,-108,2.9|Cs,Caesium,alk,28,671,1.93|Ba,Barium,ae,727,1845,3.51|La,Lanthanum,ln,920,3464,6.15|Ce,Cerium,ln,795,3443,6.77|Pr,Praseodymium,ln,935,3130,6.77|Nd,Neodymium,ln,1024,3074,7.01|Pm,Promethium,ln,1042,3000,7.26|Sm,Samarium,ln,1072,1900,7.52|Eu,Europium,ln,826,1529,5.24|Gd,Gadolinium,ln,1312,3000,7.9|Tb,Terbium,ln,1356,3123,8.23|Dy,Dysprosium,ln,1407,2567,8.54|Ho,Holmium,ln,1461,2600,8.79|Er,Erbium,ln,1529,2868,9.07|Tm,Thulium,ln,1545,1950,9.32|Yb,Ytterbium,ln,824,1196,6.9|Lu,Lutetium,ln,1652,3402,9.84|Hf,Hafnium,tm,2233,4603,13.3|Ta,Tantalum,tm,3017,5458,16.7|W,Tungsten,tm,3422,5930,19.3|Re,Rhenium,tm,3186,5630,21|Os,Osmium,tm,3033,5012,22.6|Ir,Iridium,tm,2446,4130,22.6|Pt,Platinum,tm,1768,3825,21.5|Au,Gold,tm,1064,2970,19.3|Hg,Mercury,tm,-39,357,13.5|Tl,Thallium,pt,304,1473,11.9|Pb,Lead,pt,327,1749,11.3|Bi,Bismuth,pt,271,1564,9.78|Po,Polonium,pt,254,962,9.2|At,Astatine,hal,302,337,6.4|Rn,Radon,ng,-71,-62,4.4|Fr,Francium,alk,27,677,2.5|Ra,Radium,ae,700,1737,5.5|Ac,Actinium,ac,1050,3200,10|Th,Thorium,ac,1750,4788,11.7|Pa,Protactinium,ac,1568,4027,15.4|U,Uranium,ac,1132,4131,19.1|Np,Neptunium,ac,639,4174,20.5|Pu,Plutonium,ac,639,3228,19.8|Am,Americium,ac,1176,2607,13.7|Cm,Curium,ac,1340,3110,13.5|Bk,Berkelium,ac,986,2627,14.8|Cf,Californium,ac,900,1470,15.1|Es,Einsteinium,ac,860,996,8.84|Fm,Fermium,ac,1527,3000,9.7|Md,Mendelevium,ac,827,3000,10.3|No,Nobelium,ac,827,3000,9.9|Lr,Lawrencium,ac,1627,3000,15.6|Rf,Rutherfordium,tm,2100,5500,23|Db,Dubnium,tm,2100,5500,29|Sg,Seaborgium,tm,2100,5500,35|Bh,Bohrium,tm,2100,5500,37|Hs,Hassium,tm,2100,5500,41|Mt,Meitnerium,tm,2100,5500,37|Ds,Darmstadtium,tm,2100,5500,34|Rg,Roentgenium,tm,2100,5500,28|Cn,Copernicium,tm,10,67,14|Nh,Nihonium,pt,430,1130,16|Fl,Flerovium,pt,-73,107,11.4|Mc,Moscovium,pt,400,1100,13.5|Lv,Livermorium,pt,400,800,12.9|Ts,Tennessine,hal,400,610,7.2|Og,Oganesson,ng,52,177,7`;
+
+const W=240,H=150,N=W*H,AMB=22;
+const WATER=119,ACID=120,SALT=121,OXIDE=122,HYDROX=123,SULFIDE=124,CO2=125,SO2=126,FIRE=127,SMOKE=128,WALL=129,STEEL=130,BRONZE=131,BRASS=132,AMALGAM=133;
+const M=[{name:'Empty',melt:0,boil:0,dens:0}],CAT=[''],COL=[[0,0,0]],CK=new Float32Array(140),RX=new Float32Array(140),RAD=new Float32Array(140),NS=new Float32Array(140),FIS=new Float32Array(140),NAB=new Float32Array(140).fill(.015);
+const CATNAME={alk:'Alkali metal',ae:'Alkaline earth metal',tm:'Transition metal',pt:'Post-transition metal',ml:'Metalloid',nm:'Nonmetal',hal:'Halogen',ng:'Noble gas',ln:'Lanthanide',ac:'Actinide'};
+const CATCOL={alk:[205,205,212],ae:[185,188,195],tm:[165,170,180],pt:[150,152,168],ml:[120,125,138],ln:[195,190,172],ac:[140,158,128],nm:[200,200,200],hal:[180,180,120],ng:[200,180,220]};
+const CATRX={alk:10,ae:8,tm:3.5,pt:3,ml:3,ln:7,ac:6,nm:0,hal:0,ng:0};
+const CATCK={alk:.8,ae:.8,tm:.8,pt:.8,ln:.8,ac:.8,ml:.5,nm:.25,hal:.25,ng:.2};
+const COLOV={1:[190,215,255],2:[255,215,200],5:[90,70,60],6:[45,45,48],7:[150,170,220],8:[120,190,255],9:[230,240,150],10:[255,150,130],14:[100,105,125],15:[235,225,190],16:[232,212,60],17:[190,225,90],18:[190,150,230],29:[200,120,65],33:[110,115,110],34:[140,60,60],35:[150,45,20],36:[200,215,235],53:[95,55,125],54:[130,160,240],55:[215,195,140],76:[150,165,190],79:[250,200,50],80:[200,202,212],83:[190,170,190],86:[120,220,150],88:[200,225,200],92:[110,130,100],94:[125,125,140]};
+const RXOV={3:9.5,11:10,19:10.5,37:10.7,55:10.75,87:10.8,4:4,12:7,20:8,38:8.5,56:8.8,88:9,13:6.5,21:6.5,39:6.5,22:5.5,40:5.5,30:5,25:5,24:4.5,26:4,27:3.5,28:3.5,31:4,49:3.5,81:4,50:3,82:3,29:2,83:2,80:1.5,47:1,44:0,45:0,46:0,76:0,77:0,78:0,79:0};
+const GW={1:-.9,2:-.85,7:-.05,8:.05,9:.15,10:-.2,17:.5,18:.2,35:.6,36:.5,53:.6,54:.65,86:.8};
+RAW.split('|').forEach((s,k)=>{
+  const [sym,name,cat,melt,boil,dens]=s.split(','),z=k+1;
+  M[z]={sym,name,cat,melt:+melt,boil:+boil,dens:+dens,gw:GW[z]};
+  CAT[z]=cat;
+  const j=((z*37)%17)-8,c=CATCOL[cat];
+  COL[z]=COLOV[z]||[c[0]+j,c[1]+j,c[2]+j];
+  RX[z]=RXOV[z]!==undefined?RXOV[z]:CATRX[cat];
+  CK[z]=CATCK[cat];
+});
+RX[117]=0;RX[118]=0;
+function comp(id,name,melt,boil,dens,col,ck,gw){M[id]={name,melt,boil,dens,gw};COL[id]=col;CK[id]=ck;}
+comp(WATER,'Water',0,100,1,[45,105,225],.5,-.5);
+comp(ACID,'Acid',-30,110,1.2,[170,230,60],.5,.1);
+comp(SALT,'Salt',800,1450,2.2,[235,235,240],.35);
+comp(OXIDE,'Oxide',1900,3400,4,[205,205,200],.3);
+comp(HYDROX,'Hydroxide',-15,140,1.4,[200,225,240],.5);
+comp(SULFIDE,'Sulfide',1100,2200,4.5,[62,56,50],.35);
+comp(CO2,'Carbon dioxide',-78,-78,1.5,[150,150,165],.2,.35);
+comp(SO2,'Sulfur dioxide',-72,-10,1.4,[190,185,130],.2,.5);
+comp(FIRE,'Fire',-1e9,-1e9,0,[255,150,40],.6,-.85);
+comp(SMOKE,'Smoke',-1e9,-1e9,0,[90,90,95],.2,-.5);
+comp(WALL,'Wall',1e9,1e9,99,[88,92,104],.02);
+comp(STEEL,'Steel',1450,2900,7.8,[120,128,140],.8);
+comp(BRONZE,'Bronze',950,2300,8.7,[176,125,60],.8);
+comp(BRASS,'Brass',930,2200,8.5,[215,180,80],.8);
+comp(AMALGAM,'Amalgam',120,400,12,[170,175,185],.7);
+CK[0]=.12;
+const ISDISC=new Uint8Array(140);[WATER,ACID,SALT,OXIDE,HYDROX,SULFIDE,CO2,SO2,STEEL,BRONZE,BRASS,AMALGAM].forEach(t=>ISDISC[t]=1);
+
+/* radioactivity */
+Object.entries({43:2e-5,61:1e-4,84:8e-4,85:5e-3,86:1e-3,87:8e-3,88:2e-4,89:4e-4,90:1e-6,91:5e-5,92:2e-6,93:1e-5,94:2e-5,95:5e-5,96:1e-4,97:3e-4,98:3e-4,99:1e-3,100:2e-3,101:3e-3,102:5e-3,103:6e-3}).forEach(([z,p])=>RAD[z]=p);
+for(let z=104;z<=118;z++){RAD[z]=.01+(z-104)*.003;NS[z]=.003;}
+Object.entries({92:1e-5,93:1e-4,94:2e-4,95:5e-4,96:1e-3,98:.01,99:.003,100:.003}).forEach(([z,p])=>NS[z]=p);
+Object.entries({90:.01,92:.10,93:.08,94:.16,95:.08,96:.08,98:.08}).forEach(([z,p])=>FIS[z]=p);
+[5,48,64,72,49,54].forEach(z=>NAB[z]=.6);NAB[WALL]=1;NAB[FIRE]=0;NAB[SMOKE]=0;
+const FP=[56,36,38,54,55,53,40,42,52,37];
+
+const HAL={9:3,17:2,35:1.4,53:1,85:.6,117:.5};
+const BURN={1:[500,WATER,2000,.8],6:[650,CO2,700,.08],16:[230,SO2,450,.1],15:[34,OXIDE,800,.15],34:[300,OXIDE,300,.08]};
+const AMG={79:1,47:1,50:1,30:1,13:1,11:1,19:1,82:1};
+const FLAME={3:[255,40,80],11:[255,200,40],19:[200,130,255],37:[220,80,160],55:[110,110,255],20:[255,120,40],38:[255,30,30],56:[140,255,90],29:[60,230,140],5:[90,255,90],12:[255,255,255],13:[255,255,235],16:[90,120,255],15:[255,250,200],82:[160,200,255],33:[130,160,255],30:[150,230,200],22:[255,255,255],26:[255,190,80]};
+const GLOW={2:[255,170,120],10:[255,60,20],18:[190,100,255],36:[225,235,255],54:[110,150,255],86:[255,90,90],118:[255,255,255]};
+const OXC={26:[150,60,30],29:[32,32,34],12:[250,250,250],13:[240,240,245],24:[60,125,60],25:[55,42,42],27:[45,55,120],28:[90,140,90],82:[220,120,40],22:[245,245,245],30:[240,240,240],92:[230,200,40],14:[220,200,160],15:[245,245,245],80:[200,60,30]};
+const SALTC={29:[60,170,170],26:[190,150,60],28:[90,180,90],27:[200,90,140],24:[120,100,170],25:[240,190,200]};
+const IDE={9:'fluoride',17:'chloride',35:'bromide',53:'iodide',85:'astatide',117:'tennesside',16:'sulfite'};
+const ACN={9:'Hydrofluoric acid',17:'Hydrochloric acid',35:'Hydrobromic acid',53:'Hydroiodic acid',85:'Hydroastatic acid',117:'Hydrotennessic acid',16:'Sulfurous acid'};
+
+/* ---------- world ---------- */
+const type=new Uint8Array(N),temp=new Float32Array(N).fill(AMB),ea=new Uint8Array(N),eb=new Uint8Array(N),life=new Uint8Array(N),stat=new Uint8Array(N),stamp=new Uint8Array(N),NOISE=new Int8Array(N);
+for(let i=0;i<N;i++)NOISE[i]=(Math.random()*18-9)|0;
+const neu=[];
+let fc=1,air=true,block=true,paused=false,brush=3,flash=0,painting=false;
+const rnd=Math.random;
+const found=new Set();
+
+function nameOf(t,a,b){
+  switch(t){
+    case SALT:return M[a].name+' '+(IDE[b]||'salt');
+    case OXIDE:return M[a].name+' oxide'+(a===26?' (rust)':a===14?' (silica)':'');
+    case HYDROX:return M[a].name+' hydroxide';
+    case SULFIDE:return M[a].name+' sulfide';
+    case AMALGAM:return M[a].name+' amalgam';
+    case ACID:return ACN[b]||'Acid';
+    default:return M[t].name;
+  }
+}
+function make(i,t,a,b){
+  type[i]=t;ea[i]=a||0;eb[i]=b||0;stat[i]=0;
+  life[i]=t===FIRE?15+rnd()*25:t===SMOKE?120:0;
+  if(ISDISC[t]&&!painting){
+    const k=t|(ea[i]<<8)|(eb[i]<<16);
+    if(!found.has(k)){found.add(k);discover(nameOf(t,ea[i],eb[i]));}
+  }
+}
+function clearCell(i){type[i]=0;life[i]=0;stat[i]=0;}
+function release(i,h){
+  temp[i]+=h;const q=h*.25,x=i%W;
+  if(x>0)temp[i-1]+=q;if(x<W-1)temp[i+1]+=q;if(i>=W)temp[i-W]+=q;if(i<N-W)temp[i+W]+=q;
+}
+function phOf(i){const m=M[type[i]],T=temp[i];return T<m.melt?0:T<m.boil?1:2;}
+function nearO(i){return type[i-1]===8||type[i+1]===8||type[i-W]===8||type[i+W]===8;}
+
+/* ---------- chemistry ---------- */
+function react(i,j){
+  const a=type[i],b=type[j];
+  if(a<=118){
+    const r=RX[a],T=temp[i]>temp[j]?temp[i]:temp[j];
+    if(b===0||b===8){
+      if(b===0&&!air)return;
+      const sc=b?1:.3,bn=BURN[a];
+      if(bn){
+        if(T>=bn[0]&&rnd()<bn[3]*sc){make(i,bn[1],bn[1]===OXIDE?a:0);release(i,bn[2]);make(j,FIRE,a);temp[j]=temp[i];}
+        return;
+      }
+      if(r>=2&&T>=1100-r*100&&rnd()<(.02+r*.012)*sc){
+        make(i,OXIDE,a);release(i,r*r*12);
+        if(b||rnd()<.5){make(j,FIRE,a);temp[j]=Math.max(temp[i],800);}
+      }
+      return;
+    }
+    const hp=HAL[b];
+    if(hp){
+      if(a===1){if(b===9||T>=250){make(i,ACID,0,b);release(i,500*hp);make(j,FIRE);temp[j]=temp[i];}return;}
+      if(r>=1&&(b===9||r*hp>=14||T>=150)&&rnd()<.03*hp*(1+r/4)){
+        make(i,SALT,a,b);release(i,r*40*hp);
+        if(rnd()<.5){make(j,FIRE,a);temp[j]=Math.max(temp[i],700);}else clearCell(j);
+      }
+      return;
+    }
+    if(b===WATER){
+      if(a===9){if(rnd()<.2){make(i,8);make(j,ACID,0,9);release(j,200);}return;}
+      if(CAT[a]==='alk'){
+        if(rnd()<(r-9)*(r-9)*.15+.01){make(i,HYDROX,a);make(j,1);release(i,(r-9.2)*540);temp[j]=temp[i];}
+      }else if(r>=8){
+        if(rnd()<.02){make(i,HYDROX,a);make(j,1);release(i,120);temp[j]=temp[i];}
+      }else if(r>=4&&T>600){
+        if(rnd()<.06){make(i,OXIDE,a);make(j,1);release(i,100);temp[j]=temp[i];}
+      }else if(a===26&&rnd()<.004&&(air||nearO(i)))make(i,OXIDE,26);
+      return;
+    }
+    if(b===ACID){
+      if(r>=3&&rnd()<r*.008){const h=eb[j]||17;make(i,SALT,a,h);make(j,1);release(i,r*15);}
+      return;
+    }
+    if(b===16){
+      if(r>=2&&T>=250&&rnd()<.08){make(i,SULFIDE,a);clearCell(j);release(i,r*45);}
+      return;
+    }
+    if(b===OXIDE){
+      const o=ea[j],ro=RX[o];
+      if(r>=6&&ro<=r-2&&T>=700&&rnd()<.3){
+        make(i,OXIDE,a);make(j,o);const h=500+(r-ro)*320;release(i,h);release(j,h);
+      }else if(a===6&&ro>=1&&ro<=5&&T>=900&&rnd()<.05){make(i,CO2);make(j,o);}
+      return;
+    }
+    if(b===80){
+      if(AMG[a]&&temp[i]<M[a].melt&&temp[j]>-39&&temp[j]<357&&rnd()<.03){make(i,AMALGAM,a);clearCell(j);}
+      return;
+    }
+    if(b===CO2){if(a===12&&T>=600&&rnd()<.1){make(i,OXIDE,12);make(j,6);release(i,500);}return;}
+    if(a===29&&T>=950){
+      if(b===50){make(i,BRONZE);make(j,BRONZE);}
+      else if(b===30){make(i,BRASS);make(j,BRASS);}
+      return;
+    }
+    if(a===26&&b===6&&temp[i]>=1538&&rnd()<.3){make(i,STEEL);clearCell(j);}
+    return;
+  }
+  if(a===ACID){
+    if(b===HYDROX){const h=eb[i]||17,m=ea[j];make(i,WATER);make(j,SALT,m,h);release(j,150);}
+    else if(b===OXIDE&&RX[ea[j]]>=1&&rnd()<.05){const h=eb[i]||17,m=ea[j];make(i,WATER);make(j,SALT,m,h);}
+    return;
+  }
+  if(a===SO2){if(b===WATER&&rnd()<.1){make(j,ACID,0,16);clearCell(i);}return;}
+  if(a===FIRE){
+    if(b===WATER&&temp[j]<100){clearCell(i);return;}
+    const e=b<=118?b:ea[j];
+    if(b&&FLAME[e]&&rnd()<.3)ea[i]=e;
+  }
+}
+
+/* ---------- neutrons ---------- */
+let fisCount=0;
+function spawnN(x,y){
+  if(neu.length>5000)return;
+  const a=rnd()*6.2832;
+  neu.push({x:x+.5,y:y+.5,vx:Math.cos(a)*1.4,vy:Math.sin(a)*1.4,l:70});
+}
+function fission(i,x,y){
+  make(i,FP[(rnd()*FP.length)|0]);
+  temp[i]+=3500;fisCount++;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const nx=x+dx,ny=y+dy;if((!dx&&!dy)||nx<0||ny<0||nx>=W||ny>=H)continue;
+    const k=ny*W+nx;temp[k]+=500;
+    if(!type[k]&&rnd()<.3){make(k,FIRE);temp[k]=3000;}
+  }
+  const n=rnd()<.5?2:3;for(let k=0;k<n;k++)spawnN(x,y);
+}
+function stepNeutrons(){
+  for(let k=neu.length-1;k>=0;k--){
+    const n=neu[k];n.x+=n.vx;n.y+=n.vy;
+    let dead=--n.l<=0;
+    if(n.x<0||n.y<0||n.x>=W||n.y>=H)dead=true;
+    else{
+      const x=n.x|0,y=n.y|0,i=y*W+x,t=type[i];
+      if(t){
+        const f=FIS[t];
+        if(f&&rnd()<f){fission(i,x,y);dead=true;}
+        else if(rnd()<NAB[t]){dead=true;temp[i]+=3;}
+        else if(rnd()<.1){const a=rnd()*6.2832;n.vx=Math.cos(a)*1.4;n.vy=Math.sin(a)*1.4;}
+      }
+    }
+    if(dead){neu[k]=neu[neu.length-1];neu.pop();}
+  }
+}
+
+/* ---------- physics ---------- */
+function mv(i,j){
+  let t=type[i];type[i]=type[j];type[j]=t;
+  t=ea[i];ea[i]=ea[j];ea[j]=t;
+  t=eb[i];eb[i]=eb[j];eb[j]=t;
+  t=life[i];life[i]=life[j];life[j]=t;
+  t=stat[i];stat[i]=stat[j];stat[j]=t;
+  const f=temp[i];temp[i]=temp[j];temp[j]=f;
+  stamp[j]=fc;
+}
+function enter(j,d){
+  const t=type[j];if(!t)return true;
+  const m=M[t],T=temp[j];
+  if(T>=m.boil)return true;
+  if(T>=m.melt)return m.dens<d&&rnd()<.5;
+  return false;
+}
+const DX=[1,-1,0,0],DY=[0,0,1,-1];
+function updateCell(x,y,i){
+  let t=type[i];
+  if(t===WALL)return;
+  const k=(rnd()*4)|0,nx0=x+DX[k],ny0=y+DY[k];
+  let nb=-1;
+  if(nx0>=0&&nx0<W&&ny0>=0&&ny0<H){nb=ny0*W+nx0;react(i,nb);t=type[i];if(!t)return;}
+  if(t===FIRE){
+    if(life[i]<=1){if(rnd()<.12)make(i,SMOKE);else clearCell(i);return;}
+    life[i]--;if(temp[i]<800)temp[i]=800;
+  }else if(t===SMOKE){
+    if(life[i]<=1){clearCell(i);return;}life[i]--;
+  }else if(t<=118){
+    const rd=RAD[t];
+    if(rd&&rnd()<rd){
+      type[i]=t===43?44:t===61?62:t-2;temp[i]+=120;
+      if(nb>=0&&!type[nb]&&t!==43&&t!==61){make(nb,2);temp[nb]=temp[i];}
+      return;
+    }
+    if(NS[t]&&rnd()<NS[t])spawnN(x,y);
+    if(life[i]&&GLOW[t]){
+      const l=life[i];
+      if(l>8&&nb>=0&&type[nb]===t&&life[nb]<l-8)life[nb]=l-6;
+      life[i]=l-1;
+    }
+  }
+  const m=M[t],T=temp[i];
+  if(T<m.melt){ // solid
+    if(stat[i]||y===H-1)return;
+    const below=i+W;
+    if(enter(below,m.dens)){mv(i,below);return;}
+    const d=rnd()<.5?-1:1;
+    if(x+d>=0&&x+d<W&&enter(below+d,m.dens)){mv(i,below+d);return;}
+    if(x-d>=0&&x-d<W&&enter(below-d,m.dens)){mv(i,below-d);}
+    return;
+  }
+  if(T<m.boil){ // liquid
+    const d=rnd()<.5?-1:1;
+    if(y<H-1){
+      const below=i+W;
+      if(enter(below,m.dens)){mv(i,below);return;}
+      if(x+d>=0&&x+d<W&&enter(below+d,m.dens)){mv(i,below+d);return;}
+    }
+    let j=i;
+    for(let s=1;s<=3;s++){
+      const nx=x+d*s;if(nx<0||nx>=W)break;
+      const q=i+d*s,tq=type[q];
+      if(tq===0||(tq!==t&&tq!==WALL&&phOf(q)===2))j=q;else break;
+    }
+    if(j!==i){mv(i,j);return;}
+    if(x-d>=0&&x-d<W&&type[i-d]===0)mv(i,i-d);
+    return;
+  }
+  // gas
+  let g=m.gw===undefined?-.4:m.gw;
+  if(T>AMB)g-=Math.min(.5,(T-AMB)/1500);
+  let j;
+  if(rnd()<.55){
+    const up=rnd()<.5-g*.5;
+    if(up){if(y===0)return;j=i-W;}else{if(y===H-1)return;j=i+W;}
+  }else{
+    const d=rnd()<.5?-1:1;if(x+d<0||x+d>=W)return;j=i+d;
+  }
+  const tj=type[j];
+  if(!tj)mv(i,j);
+  else if(tj!==t&&tj!==WALL){
+    const p=phOf(j);
+    if(p===2){if(rnd()<.35)mv(i,j);}
+    else if(p===1&&j===i-W)mv(i,j);
+  }
+}
+function heatPass(){
+  if(fc&1){
+    for(let i=0;i<N;i++){
+      const ta=type[i],ka=CK[ta],x=i%W;
+      if(x<W-1){const j=i+1,kb=CK[type[j]],d=(temp[j]-temp[i])*(ka<kb?ka:kb)*.22;temp[i]+=d;temp[j]-=d;}
+      if(i<N-W){const j=i+W,kb=CK[type[j]],d=(temp[j]-temp[i])*(ka<kb?ka:kb)*.22;temp[i]+=d;temp[j]-=d;}
+      cool(i,ta);
+    }
+  }else{
+    for(let i=N-1;i>=0;i--){
+      const ta=type[i],ka=CK[ta],x=i%W;
+      if(x>0){const j=i-1,kb=CK[type[j]],d=(temp[j]-temp[i])*(ka<kb?ka:kb)*.22;temp[i]+=d;temp[j]-=d;}
+      if(i>=W){const j=i-W,kb=CK[type[j]],d=(temp[j]-temp[i])*(ka<kb?ka:kb)*.22;temp[i]+=d;temp[j]-=d;}
+      cool(i,ta);
+    }
+  }
+}
+function cool(i,ta){
+  let T=temp[i];
+  if(!ta)T+=(AMB-T)*.02;else if(T>800)T-=(T-AMB)*.0015;
+  temp[i]=T>12000?12000:T<-273?-273:T;
+}
+function step(){
+  fc=fc%250+1;fisCount=0;
+  for(let y=H-1;y>=0;y--){
+    const row=y*W;
+    if((fc+y)&1){for(let x=0;x<W;x++){const i=row+x;if(type[i]&&stamp[i]!==fc)updateCell(x,y,i);}}
+    else{for(let x=W-1;x>=0;x--){const i=row+x;if(type[i]&&stamp[i]!==fc)updateCell(x,y,i);}}
+  }
+  heatPass();
+  if(neu.length)stepNeutrons();
+  if(fisCount)flash=Math.min(1,flash+fisCount*.01);
+}
+
+/* ---------- rendering ---------- */
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),img=ctx.createImageData(W,H),px=img.data;
+for(let i=3;i<N*4;i+=4)px[i]=255;
+let hx=-1,hy=-1;
+function render(){
+  const fl=flash*200;
+  for(let i=0,p=0;i<N;i++,p+=4){
+    const t=type[i],T=temp[i];let r,g,b;
+    if(!t){
+      r=9;g=11;b=18;
+      if(T>60){const f=Math.min(1,(T-60)/1500);r+=f*110;g+=f*35;}
+      else if(T<-20){const f=Math.min(1,(-20-T)/250);b+=f*55;g+=f*22;}
+    }else if(t===FIRE){
+      const c=FLAME[ea[i]],k=.6+rnd()*.4;
+      if(c){r=c[0]*k;g=c[1]*k;b=c[2]*k;}else{r=255;g=90+rnd()*130;b=20+(T>2500?150:0);}
+    }else{
+      let c=COL[t];
+      if(t===OXIDE)c=OXC[ea[i]]||c;else if(t===SALT)c=SALTC[ea[i]]||c;
+      r=c[0];g=c[1];b=c[2];
+      const m=M[t];
+      if(T<m.melt){const n=NOISE[i];r+=n;g+=n;b+=n;if(t===WATER){r=170+n;g=215+n;b=245;}}
+      else if(T<m.boil){r+=12;g+=12;b+=16;}
+      else{r=r*.5+6;g=g*.5+7;b=b*.5+10;}
+      if(life[i]&&GLOW[t]){const q=GLOW[t],f=Math.min(1,life[i]/60);r+=(q[0]-r)*f;g+=(q[1]-g)*f;b+=(q[2]-b)*f;}
+      if(T>480){const f=Math.min(1,(T-480)/1400);r+=255*f;g+=200*f*f;b+=150*f*f*f;if(T>3000){g+=60;b+=110;}}
+      else if(T<-60&&t!==WATER){b+=25;g+=8;}
+      if(RAD[t]>=1e-4&&rnd()<.03){g+=90;r+=20;}
+    }
+    px[p]=r+fl;px[p+1]=g+fl;px[p+2]=b+fl;
+  }
+  for(let k=0;k<neu.length;k++){
+    const n=neu[k],p=((n.y|0)*W+(n.x|0))*4;
+    if(p>=0&&p<N*4){px[p]=190;px[p+1]=255;px[p+2]=255;}
+  }
+  if(hx>=0){
+    const st=Math.max(12,brush*8);
+    for(let k=0;k<st;k++){
+      const a=k/st*6.2832,x=Math.round(hx+Math.cos(a)*(brush+.5)),y=Math.round(hy+Math.sin(a)*(brush+.5));
+      if(x>=0&&y>=0&&x<W&&y<H){const p=(y*W+x)*4;px[p]+=70;px[p+1]+=70;px[p+2]+=70;}
+    }
+  }
+  ctx.putImageData(img,0,0);
+  cv.style.transform=flash>.25?`translate(${(rnd()-.5)*flash*10}px,${(rnd()-.5)*flash*10}px)`:'';
+  flash*=.9;if(flash<.01)flash=0;
+}
+
+/* ---------- input / tools ---------- */
+let tool='mat',sel={t:11,a:0,b:0},down=false,erasing=false;
+function paint(cx,cy){
+  painting=true;
+  const r=brush,tl=erasing?'erase':tool;
+  if(tl==='neutron'){for(let k=0;k<3;k++)spawnN(cx,cy);painting=false;return;}
+  for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    if(dx*dx+dy*dy>r*r+.5)continue;
+    const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=W||y>=H)continue;
+    const i=y*W+x;
+    switch(tl){
+      case 'mat':
+        if(type[i]===0){
+          const m=M[sel.t],solid=AMB<m.melt;
+          if(sel.t===WALL||(solid&&block)){make(i,sel.t,sel.a,sel.b);stat[i]=1;temp[i]=AMB;}
+          else if(rnd()<.3){make(i,sel.t,sel.a,sel.b);temp[i]=sel.t===FIRE?1000:AMB;}
+        }break;
+      case 'erase':clearCell(i);temp[i]=AMB;break;
+      case 'heat':temp[i]=Math.min(12000,temp[i]+30);break;
+      case 'cool':temp[i]=Math.max(-273,temp[i]-30);break;
+      case 'spark':
+        if(type[i]){if(GLOW[type[i]])life[i]=255;else if(rnd()<.3)temp[i]=Math.max(temp[i],1200);}
+        else if(rnd()<.05){make(i,FIRE);temp[i]=1200;}
+        break;
+    }
+  }
+  painting=false;
+}
+function line(x0,y0,x1,y1){
+  const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0),1);
+  for(let k=0;k<=n;k+=Math.max(1,brush))paint(Math.round(x0+(x1-x0)*k/n),Math.round(y0+(y1-y0)*k/n));
+}
+function cellAt(e){
+  const r=cv.getBoundingClientRect();
+  return [Math.floor((e.clientX-r.left)/r.width*W),Math.floor((e.clientY-r.top)/r.height*H)];
+}
+cv.addEventListener('pointerdown',e=>{
+  cv.setPointerCapture(e.pointerId);down=true;erasing=e.button===2;
+  [hx,hy]=cellAt(e);paint(hx,hy);e.preventDefault();
+});
+cv.addEventListener('pointermove',e=>{
+  const [x,y]=cellAt(e);
+  if(down&&tool!=='heat'&&tool!=='cool'&&hx>=0)line(hx,hy,x,y);
+  hx=x;hy=y;
+});
+const up=()=>{down=false;erasing=false;};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('pointerleave',()=>{if(!down){hx=-1;}});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('wheel',e=>{setBrush(brush+(e.deltaY<0?1:-1));e.preventDefault();},{passive:false});
+const bs=document.getElementById('bs');
+function setBrush(v){brush=Math.max(0,Math.min(12,v));bs.value=brush;}
+bs.oninput=()=>brush=+bs.value;
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){togglePause();e.preventDefault();}
+  else if(e.key==='[')setBrush(brush-1);else if(e.key===']')setBrush(brush+1);
+});
+
+/* ---------- UI ---------- */
+const $=id=>document.getElementById(id);
+function pos(z){
+  if(z===1)return[1,1];if(z===2)return[1,18];
+  if(z<=4)return[2,z-2];if(z<=10)return[2,z+8];
+  if(z<=12)return[3,z-10];if(z<=18)return[3,z];
+  if(z<=36)return[4,z-18];if(z<=54)return[5,z-36];
+  if(z<=56)return[6,z-54];if(z<=71)return[9,z-54];
+  if(z<=86)return[6,z-68];if(z<=88)return[7,z-86];
+  if(z<=103)return[10,z-86];return[7,z-100];
+}
+const HINT={
+ 1:'Lightest gas. Explosive with oxygen or air – add a ⚡ spark. Makes acid with halogens.',
+ 2:'Inert and lighter than air. Glows peach when sparked. Also what alpha decay spits out.',
+ 5:'Absorbs neutrons – use it as a control rod. Burns with a green flame.',
+ 6:'Burns to CO₂ above 650°C. Smelts hot metal oxides back to metal. Turns molten iron into steel.',
+ 7:'Mostly inert. Cool it below −196°C for liquid nitrogen.',
+ 8:'The oxidiser: hot things touching it burn much more fiercely than in air.',
+ 9:'Attacks almost everything, even at room temperature – metals, hydrogen, even water.',
+ 12:'Burns blinding white above ~400°C. Keeps burning in steam and even in CO₂.',
+ 13:'Thermite: mix with rust (iron oxide) and heat past 700°C.',
+ 15:'White phosphorus ignites by itself at 34°C in air – a touch of heat is enough.',
+ 16:'Burns with a blue flame to SO₂ (which makes acid in water). Hot metals + sulfur → sulfides.',
+ 17:'Heavy green gas. Makes salts with metals; with hot hydrogen makes hydrochloric acid.',
+ 26:'Rusts in water + air. Burns when red-hot. Molten iron + carbon → steel.',
+ 29:'Green flame. Molten copper + tin → bronze, + zinc → brass.',
+ 31:'Melts at 30°C – warm it slightly and it turns liquid.',
+ 48:'Absorbs neutrons – a classic control-rod material.',
+ 55:'Melts at 28°C, ignites in warm air, and detonates in water.',
+ 64:'Best neutron absorber around – a control rod.',
+ 72:'Absorbs neutrons – control-rod metal.',
+ 79:'Noble: ignores oxygen, acid and even fluorine. But mercury dissolves it into amalgam.',
+ 80:'Liquid metal. Dissolves gold, silver, tin… into amalgam. Iron floats on it!',
+ 90:'Weakly radioactive, barely fissile.',
+ 92:'Fissile. Small pieces are safe; pile up enough (critical mass) and neutrons start a chain reaction.',
+ 94:'Very fissile – smaller critical mass than uranium. Handle… carefully.',
+ 98:'Strong neutron source – a great trigger for uranium or plutonium.'
+};
+const CATHINT={
+ alk:'Soft, hyper-reactive metal. Drop it in water → hydroxide + hydrogen (and probably fire). Makes salts with halogens.',
+ ae:'Reactive metal. Burns brightly when heated; the heavier ones fizz in water.',
+ tm:'Metal. Melt it, burn it when hot enough, dissolve it in acid, react it with halogens or sulfur.',
+ pt:'Soft, low-melting metal. Reacts with halogens and acid, oxidises when hot.',
+ ml:'Metalloid. Oxidises when hot; reacts with halogens.',
+ nm:'Nonmetal.',
+ hal:'Halogen. Reacts with metals to make salts and with hydrogen to make acid.',
+ ng:'Noble gas. Chemically inert – but hit it with ⚡ Spark and it glows.',
+ ln:'Lanthanide. Reactive metal that ignites easily when heated (lighter flints!).',
+ ac:'Actinide. Radioactive – alpha-decays over time, releasing heat and helium.'
+};
+function showInfo(){
+  const el=$('info');
+  if(tool!=='mat'){el.innerHTML='<b>'+TOOLS[tool][0]+'</b><br>'+TOOLS[tool][1];return;}
+  const t=sel.t,m=M[t];
+  if(t<=118){
+    const ph=AMB<m.melt?'Solid':AMB<m.boil?'Liquid':'Gas';
+    let h=HINT[t]||(t>=104?'Superheavy: exists only for moments, then alpha-decays down the table in a cascade of heat and helium.':RX[t]===0&&(m.cat==='tm')?'Noble metal: shrugs off oxygen, acid and even fluorine.':CATHINT[m.cat]);
+    if(RAD[t]&&!HINT[t]&&t<104&&m.cat!=='ac')h+=' Radioactive.';
+    el.innerHTML=`<b>${m.sym}</b> ${m.name} · #${t} · ${CATNAME[m.cat]}<br>${ph} at room temp · melts ${m.melt}°C · boils ${m.boil}°C<br>${h}`;
+  }else el.innerHTML='<b>'+nameOf(t,sel.a,sel.b)+'</b><br>'+(MATHINT[t]||'');
+}
+const MATHINT={[WATER]:'Freezes, boils, and reacts violently with alkali metals. Red-hot metals split steam into hydrogen.',[ACID]:'Dissolves reactive metals into salts, releasing hydrogen. Neutralised by hydroxides.',[OXIDE]:'Iron oxide. Mix with aluminium powder and ignite for thermite; smelt with hot carbon.',[SALT]:'Table salt. Hold it in a flame to colour the fire.',[CO2]:'Heavy gas. Sublimes from dry ice at −78°C.',[FIRE]:'Hot. Ignites things. Takes the flame colour of nearby elements.',[WALL]:'Indestructible, insulating, stops neutrons.'};
+const TOOLS={
+ heat:['🔥 Heat','Raises temperature under the brush. Melt, boil and ignite things.'],
+ cool:['❄ Cool','Lowers temperature (down to −273°C). Liquefy and freeze gases.'],
+ spark:['⚡ Spark','Ignites flammables and makes noble gases glow in their signature colours.'],
+ neutron:['☢ Neutron gun','Fires neutrons. Aim at uranium or plutonium.'],
+ erase:['✖ Erase','Removes material (right mouse button also erases).']
+};
+function select(btn){document.querySelectorAll('.sel').forEach(b=>b.classList.remove('sel'));btn.classList.add('sel');showInfo();}
+const ptEl=$('pt');
+for(let z=1;z<=118;z++){
+  const b=document.createElement('button'),[r,c]=pos(z);
+  b.className='el '+M[z].cat;b.textContent=M[z].sym;b.title=z+' · '+M[z].name;
+  b.style.gridRow=r;b.style.gridColumn=c;
+  b.onclick=()=>{tool='mat';sel={t:z,a:0,b:0};select(b);};
+  ptEl.appendChild(b);
+  if(z===11)b.classList.add('sel');
+}
+[['Water',WATER,0,0],['Acid (HCl)',ACID,0,17],['Rust',OXIDE,26,0],['Salt',SALT,11,17],['CO₂',CO2,0,0],['Fire',FIRE,0,0],['Wall',WALL,0,0]].forEach(([n,t,a,b2])=>{
+  const b=document.createElement('button');b.className='b';b.textContent=n;
+  b.onclick=()=>{tool='mat';sel={t,a,b:b2};select(b);};$('mats').appendChild(b);
+});
+Object.keys(TOOLS).forEach(k=>{
+  const b=document.createElement('button');b.className='b';b.textContent=TOOLS[k][0];
+  b.onclick=()=>{tool=k;select(b);};$('tools').appendChild(b);
+});
+$('blk').onclick=function(){block=!block;this.textContent='Solids: '+(block?'Block':'Powder');this.classList.toggle('on',block);};
+$('air').onclick=function(){air=!air;CK[0]=air?.12:.03;this.textContent='Atmosphere: '+(air?'Air':'Vacuum');this.classList.toggle('on',air);};
+function togglePause(){paused=!paused;$('pause').textContent=paused?'Resume':'Pause';$('pause').classList.toggle('on',paused);}
+$('pause').onclick=togglePause;
+$('clear').onclick=()=>reset();
+$('demo').onchange=function(){if(this.value)demo(this.value);this.value='';};
+
+let toastT=0;
+function toast(s){const t=$('toast');t.textContent=s;t.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>t.style.opacity=0,3500);}
+function discover(name){
+  const d=document.createElement('div');d.textContent='✦ '+name;$('disc').prepend(d);
+  $('dh').textContent='Discoveries ('+found.size+')';
+  toast('Discovered: '+name);
+}
+
+/* ---------- demos ---------- */
+function reset(){type.fill(0);temp.fill(AMB);ea.fill(0);eb.fill(0);life.fill(0);stat.fill(0);neu.length=0;flash=0;}
+function box(x0,y0,x1,y1,t,a,b,solid,T,p){
+  painting=true;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    if(p&&rnd()>p)continue;
+    const i=y*W+x;make(i,t,a,b);stat[i]=solid?1:0;temp[i]=T===undefined?AMB:T;
+  }
+  painting=false;
+}
+function demo(n){
+  reset();
+  if(n==='water'){
+    box(8,105,9,149,WALL);box(230,105,231,149,WALL);box(10,128,229,149,WATER);
+    toast('Pick an alkali metal (first column: Li, Na, K, Rb, Cs) and drop it into the water.');
+  }else if(n==='thermite'){
+    box(98,92,99,131,WALL);box(140,92,141,131,WALL);box(98,130,112,131,WALL);box(127,130,141,131,WALL);
+    for(let y=102;y<=129;y++)for(let x=100;x<=139;x++){const i=y*W+x;painting=true;if(rnd()<.5)make(i,13);else make(i,OXIDE,26);painting=false;}
+    box(100,98,139,101,12,0,0,false,750);
+    box(85,142,155,149,26,0,0,true);
+    toast('Magnesium fuse lit… aluminium + iron oxide → molten iron.');
+  }else if(n==='neon'){
+    [2,10,18,36,54].forEach((z,k)=>{
+      const x=22+k*42;
+      box(x,40,x+28,41,WALL);box(x,108,x+28,109,WALL);box(x,40,x+1,109,WALL);box(x+27,40,x+28,109,WALL);
+      box(x+2,42,x+26,107,z,0,0,false,AMB,.75);
+      for(let y=42;y<=107;y++)for(let xx=x+2;xx<=x+26;xx++)if(type[y*W+xx])life[y*W+xx]=255;
+    });
+    toast('He · Ne · Ar · Kr · Xe — use ⚡ Spark on a tube to light it up again.');
+  }else if(n==='nuke'){
+    box(110,120,130,149,WALL);
+    painting=true;
+    for(let dy=-6;dy<=6;dy++)for(let dx=-6;dx<=6;dx++)if(dx*dx+dy*dy<=38){const i=(113+dy)*W+120+dx;make(i,92);stat[i]=1;}
+    painting=false;
+    toast('A sub-critical uranium core. Add more uranium (or plutonium) around it and see what happens…');
+  }
+}
+
+/* ---------- main loop ---------- */
+const PHN=['solid','liquid','gas'];
+function status(){
+  let s='';
+  if(hx>=0&&hy>=0&&hx<W&&hy<H){
+    const i=hy*W+hx,t=type[i];
+    if(t){
+      let n=nameOf(t,ea[i],eb[i]);
+      if(t===WATER)n=['Ice','Water','Steam'][phOf(i)];
+      else if(t!==FIRE&&t!==SMOKE&&t!==WALL)n+=' ('+PHN[phOf(i)]+')';
+      if(t<=118)n=M[t].sym+' · '+n;
+      s=n+' · '+Math.round(temp[i])+'°C';
+    }else s='Empty · '+Math.round(temp[i])+'°C';
+  }else s='Left-drag: place · Right-drag: erase · Wheel / [ ]: brush size · Space: pause';
+  if(neu.length)s+='  |  neutrons: '+neu.length;
+  if(paused)s+='  |  PAUSED';
+  $('status').textContent=s;
+}
+function frame(){
+  if(down&&hx>=0)paint(hx,hy);
+  if(!paused)step();
+  render();status();
+  requestAnimationFrame(frame);
+}
+showInfo();demo('water');frame();
+</script>
+</body>
+</html>
